@@ -162,7 +162,7 @@ private fun BottomBar(current: Screen, dueCount: Int, go: (Screen) -> Unit) {
             unselectedIconColor = C.Muted, unselectedTextColor = C.Muted,
         )
         NavigationBarItem(current == Screen.Map, { go(Screen.Map) },
-            { Icon(Icons.Filled.Map, null) }, label = { Text("الخريطة") }, colors = colors)
+            { Icon(Icons.Filled.Map, null) }, label = { Text("الحفظ") }, colors = colors)
         NavigationBarItem(current == Screen.Review, { go(Screen.Review) },
             {
                 BadgedBox(badge = { if (dueCount > 0) Badge { Text("$dueCount") } }) {

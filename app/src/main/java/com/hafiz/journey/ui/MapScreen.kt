@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +73,6 @@ fun MapScreen(state: AppState, go: (Screen) -> Unit) {
                 done = done,
                 current = isCurrent,
                 progressText = if (isCurrent && p != null && p.total > 0) "${p.memorized} من ${p.total} آية" else null,
-                alignEnd = i % 2 == 1,
                 showConnector = i < JOURNEY.size - 1,
                 onClick = when {
                     isCurrent -> ({ go(Screen.Learn(s.number)) })
@@ -90,7 +91,7 @@ fun MapScreen(state: AppState, go: (Screen) -> Unit) {
             confirmButton = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { chosen = null; go(Screen.Quiz(s.number, 1, -1, review = true)) },
+                        onClick = { chosen = null; go(Screen.ReviewModes(s.number)) },
                         colors = ButtonDefaults.buttonColors(containerColor = C.Gold, contentColor = C.Ink),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -143,6 +144,10 @@ private fun NameDialog(state: AppState) {
 private fun Header(state: AppState, currentSurah: Int?, go: (Screen) -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         UpdateBanner()
+        Column {
+            Text("خريطة الحفظ", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text("رحلتك من الفاتحة إلى الناس، سورة بعد سورة", fontSize = 13.sp, color = C.Muted)
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val n = state.childName.trim()
             Box(
@@ -231,44 +236,52 @@ private fun Station(
     done: Boolean,
     current: Boolean,
     progressText: String?,
-    alignEnd: Boolean,
     showConnector: Boolean,
     onClick: (() -> Unit)?,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 48.dp)) {
-        Column(
-            Modifier.align(if (alignEnd) Alignment.End else Alignment.Start).width(140.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-                .padding(vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val size = if (current) 84.dp else 64.dp
+    // مسار عمودي: دائرة الحالة على اليمين (RTL) وبطاقة السورة بجانبها
+    val cardShape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val size = if (current) 44.dp else 36.dp
             val bg = when { current -> C.Gold; done -> C.Green; else -> C.Locked }
             Box(
-                Modifier.size(size).clip(CircleShape).background(bg).border(4.dp, C.White, CircleShape),
+                Modifier.size(size).clip(CircleShape).background(bg),
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    current -> Icon(Icons.Filled.Star, null, tint = C.Ink, modifier = Modifier.size(36.dp))
-                    done -> Icon(Icons.Filled.Check, null, tint = C.White, modifier = Modifier.size(30.dp))
-                    else -> Icon(Icons.Filled.Lock, null, tint = C.Muted, modifier = Modifier.size(24.dp))
+                    current -> Icon(Icons.Filled.Star, null, tint = C.Ink, modifier = Modifier.size(22.dp))
+                    done -> Icon(Icons.Filled.Check, null, tint = C.White, modifier = Modifier.size(20.dp))
+                    else -> Icon(Icons.Filled.Lock, null, tint = C.Muted, modifier = Modifier.size(16.dp))
                 }
             }
-            if (current) {
-                Text(
-                    "$name · الآن", color = C.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.clip(CircleShape).background(C.Ink).padding(horizontal = 12.dp, vertical = 3.dp),
-                )
-                if (progressText != null) Text(progressText, fontSize = 13.sp, color = C.Muted, textAlign = TextAlign.Center)
-            } else {
-                Text(name, fontSize = 15.sp, fontWeight = if (done) FontWeight.Bold else FontWeight.Normal,
-                    color = if (done) C.Ink else C.Muted)
+            if (showConnector) {
+                Box(Modifier.width(4.dp).height(28.dp).clip(CircleShape).background(if (done) C.Green else C.Line))
             }
         }
-        if (showConnector) {
-            Box(Modifier.align(Alignment.CenterHorizontally).width(6.dp).height(22.dp).clip(CircleShape).background(C.Line))
+        Spacer(Modifier.width(12.dp))
+        Column(
+            Modifier.weight(1f).padding(bottom = 12.dp)
+                .clip(cardShape)
+                .background(if (current) C.GoldSoft else C.White)
+                .then(if (current) Modifier.border(2.dp, C.Gold, cardShape) else Modifier)
+                .then(if (!done && !current) Modifier.alpha(0.6f) else Modifier)
+                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(name, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = if (current || done) C.Ink else C.Muted)
+            when {
+                current -> {
+                    Text("هنا أنت الآن", fontSize = 12.sp, color = C.GoldInk, fontWeight = FontWeight.Bold)
+                    if (progressText != null) Text(progressText, fontSize = 12.sp, color = C.Muted)
+                }
+                done -> Text("متقنة", fontSize = 12.sp, color = C.Green, fontWeight = FontWeight.Bold)
+                else -> Text("تفتح بعد إتقان السورة السابقة", fontSize = 12.sp, color = C.Muted)
+            }
         }
     }
 }

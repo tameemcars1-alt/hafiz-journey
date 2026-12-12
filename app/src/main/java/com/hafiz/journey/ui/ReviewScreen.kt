@@ -45,7 +45,7 @@ fun ReviewScreen(state: AppState, go: (Screen) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column {
-            Text("المراجعة الذكية", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text("خريطة المراجعة", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
             Text("حتى يبقى ما حفظته ثابتاً", fontSize = 15.sp, color = C.Muted)
         }
 
@@ -80,7 +80,7 @@ fun ReviewScreen(state: AppState, go: (Screen) -> Unit) {
         val due = state.dueReviews()
         val upcoming = state.upcomingReviews()
 
-        Text("مراجعة اليوم", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        Text("مستحقة اليوم", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
         if (due.isEmpty()) {
             Card(bg = C.Mint, border = null) {
                 Text(
