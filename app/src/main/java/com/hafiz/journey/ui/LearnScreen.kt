@@ -1,10 +1,6 @@
 package com.hafiz.journey.ui
 
 import android.Manifest
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.speech.RecognizerIntent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -58,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -72,6 +69,7 @@ import com.hafiz.journey.data.AudioCache
 import com.hafiz.journey.data.Ayah
 import com.hafiz.journey.data.AyahPlayer
 import com.hafiz.journey.data.Quran
+import com.hafiz.journey.data.Listener
 import com.hafiz.journey.data.Recite
 import com.hafiz.journey.data.ReciteResult
 import com.hafiz.journey.data.VoiceRecorder
@@ -283,42 +281,39 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
         if (granted) toggleRecord() else message = "يحتاج التسجيل إلى إذن الميكروفون"
     }
 
-    val reciteLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val heard = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
-        if (r.resultCode == Activity.RESULT_OK && heard.isNotEmpty()) {
-            val ayah = ayahs[cur - 1]
-            val res = Recite.best(ayah.words, heard)
-            if (res != null) {
-                reciteResults[ayah.inSurah] = res
-                if (res.stars > 0 && !rewarded.contains(ayah.inSurah)) {
-                    rewarded.add(ayah.inSurah); state.addStars(res.stars)
-                }
-            }
-        } else if (r.resultCode == Activity.RESULT_OK) {
-            message = "لم أسمع شيئاً، حاول مرة أخرى بصوت واضح"
-        }
-    }
+    val listener = remember { Listener(context) }
+    DisposableEffect(Unit) { onDispose { listener.stop() } }
 
     fun startRecite() {
         stopPlaying()
         if (recording) toggleRecord()
         message = null
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-SA")
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, "اقرأ الآية ${arabicDigits(cur)} من حفظك")
-        try {
-            reciteLauncher.launch(intent)
-        } catch (e: ActivityNotFoundException) {
-            message = "التسميع الذكي يحتاج تطبيق Google على الهاتف"
-        } catch (e: Exception) {
-            message = "تعذّر تشغيل التسميع الذكي"
-        }
+        val ayah = ayahs[cur - 1]
+        listener.start(
+            onResult = { heard ->
+                val res = Recite.best(ayah.words, heard)
+                if (res != null) {
+                    reciteResults[ayah.inSurah] = res
+                    if (res.stars > 0 && !rewarded.contains(ayah.inSurah)) {
+                        rewarded.add(ayah.inSurah); state.addStars(res.stars)
+                    }
+                }
+            },
+            onError = { message = it },
+        )
+    }
+
+    val recitePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startRecite() else message = "يحتاج التسميع إلى إذن الميكروفون"
+    }
+
+    fun recite() {
+        val ok = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (ok) startRecite() else recitePermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     fun select(k: Int) {
+        if (listener.listening) listener.stop()
         if (recording) toggleRecord()
         stopPlaying(); repeatDone = 0; cur = k
     }
@@ -416,14 +411,25 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
                     )
                 }
             }
-            Button(
-                onClick = { startRecite() },
-                colors = ButtonDefaults.buttonColors(containerColor = C.BlueSoft, contentColor = C.Ink),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-            ) {
-                Icon(Icons.Filled.RecordVoiceOver, null, tint = C.Blue)
-                Text("  سمّع الآية ${arabicDigits(cur)} من حفظك", fontWeight = FontWeight.ExtraBold)
+            if (listener.listening) {
+                ListeningPanel(
+                    ayahNumber = cur,
+                    level = listener.level,
+                    live = listener.partial,
+                    ayah = ayahs[cur - 1],
+                    onDone = { listener.finish() },
+                    onCancel = { listener.stop() },
+                )
+            } else {
+                Button(
+                    onClick = { recite() },
+                    colors = ButtonDefaults.buttonColors(containerColor = C.BlueSoft, contentColor = C.Ink),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Icon(Icons.Filled.RecordVoiceOver, null, tint = C.Blue)
+                    Text("  سمّع الآية ${arabicDigits(cur)} من حفظك", fontWeight = FontWeight.ExtraBold)
+                }
             }
             val mine = currentRecording()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -538,14 +544,70 @@ private fun ReciteView(r: ReciteResult, scale: Float) {
         ) {
             r.words.forEachIndexed { i, w ->
                 val ok = r.matched[i]
-                Text(
-                    w, fontFamily = QuranFont, fontSize = (22 * scale).sp, lineHeight = (44 * scale).sp,
-                    color = if (ok) C.Green else C.Red,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                        .background(if (ok) Color.Transparent else C.RedSoft).padding(horizontal = 4.dp),
-                )
+                Box(
+                    Modifier.clip(RoundedCornerShape(8.dp))
+                        .background(if (ok) Color.Transparent else C.RedSoft).padding(horizontal = 4.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    QuranWord(w, (22 * scale).sp, color = if (ok) C.Green else C.Red)
+                }
             }
         }
         Text("سمعتُ: ${r.heard}", fontSize = 12.sp, color = C.Muted)
+    }
+}
+
+/** لوحة الاستماع داخل التطبيق أثناء تسميع الطفل */
+@Composable
+private fun ListeningPanel(
+    ayahNumber: Int,
+    level: Float,
+    live: String,
+    ayah: Ayah,
+    onDone: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val pulse = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = 1f + level * 0.35f, label = "pulse",
+    ).value
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.BlueSoft).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier.size(52.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }
+                    .clip(CircleShape).background(C.Blue),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Mic, null, tint = C.White) }
+            Column(Modifier.weight(1f)) {
+                Text("أستمع إليك… اقرأ الآية ${arabicDigits(ayahNumber)} من حفظك", fontWeight = FontWeight.ExtraBold)
+                Text("اضغط «انتهيت» عندما تكمل القراءة", fontSize = 13.sp, color = C.Muted)
+            }
+        }
+        if (live.isNotBlank()) {
+            val r = Recite.compare(ayah.words, live)
+            Text(
+                "${r.percent}%",
+                fontWeight = FontWeight.ExtraBold,
+                color = if (r.score >= 0.9f) C.Green else C.Blue,
+            )
+            Text(live, fontSize = 14.sp, color = C.Ink, textAlign = TextAlign.Center)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = onDone,
+                colors = ButtonDefaults.buttonColors(containerColor = C.Green),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f).height(46.dp),
+            ) { Text("انتهيت", fontWeight = FontWeight.ExtraBold) }
+            Button(
+                onClick = onCancel,
+                colors = ButtonDefaults.buttonColors(containerColor = C.White, contentColor = C.Ink),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(0.6f).height(46.dp),
+            ) { Text("إلغاء") }
+        }
     }
 }

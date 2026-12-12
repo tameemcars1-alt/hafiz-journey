@@ -30,6 +30,13 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import com.hafiz.journey.R
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -119,3 +126,33 @@ fun Dots(done: Int, total: Int, color: Color = C.Green) {
 
 @Composable
 fun VSpace(h: Int) = Spacer(Modifier.height(h.dp))
+
+/**
+ * كلمة أو نص قصير بخط المصحف في منتصف مربعه.
+ * خط أميري قرآن يحجز مساحة كبيرة فوق الحروف لعلامات التشكيل فتظهر الكلمة أسفل مربعها،
+ * فنضبط ارتفاع السطر ونرفع الكلمة بمقدار هذا الفرق.
+ */
+@Composable
+fun QuranWord(
+    text: String,
+    size: TextUnit,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    textAlign: TextAlign = TextAlign.Center,
+    lineMul: Float = 1.6f,
+) {
+    val shift = with(LocalDensity.current) { (size.value * 0.24f).sp.toDp() }
+    Text(
+        text,
+        modifier = modifier.offset(y = -shift),
+        color = color,
+        textAlign = textAlign,
+        style = TextStyle(
+            fontFamily = QuranFont,
+            fontSize = size,
+            lineHeight = size * lineMul,
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        ),
+    )
+}

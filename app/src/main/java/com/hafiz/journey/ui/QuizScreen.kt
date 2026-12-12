@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -283,7 +284,8 @@ private fun MissingWordView(q: Question.MissingWord, solved: Boolean, hint: Bool
             q.ayah.words.forEachIndexed { i, w ->
                 if (i == q.blank) {
                     Box(
-                        Modifier.defaultMinSize(minWidth = 86.dp, minHeight = 50.dp)
+                        Modifier.align(Alignment.CenterVertically)
+                            .defaultMinSize(minWidth = 86.dp, minHeight = 50.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (solved) C.Mint else C.Ground)
                             .border(2.dp, if (solved) C.Green else C.Line, RoundedCornerShape(14.dp))
@@ -295,13 +297,13 @@ private fun MissingWordView(q: Question.MissingWord, solved: Boolean, hint: Bool
                             hint -> Quran.plain(w).take(1) + "…"
                             else -> ""
                         }
-                        Text(shown, fontFamily = QuranFont, fontSize = 26.sp, color = if (solved) C.Green else C.Muted)
+                        QuranWord(shown, 26.sp, color = if (solved) C.Green else C.Muted)
                     }
                 } else {
-                    Text(w, fontFamily = QuranFont, fontSize = 26.sp, lineHeight = 52.sp)
+                    QuranWord(w, 26.sp, modifier = Modifier.align(Alignment.CenterVertically))
                 }
             }
-            Text("﴿${arabicDigits(q.ayah.inSurah)}﴾", fontFamily = QuranFont, fontSize = 22.sp, color = C.Green, lineHeight = 52.sp)
+            QuranWord("﴿${arabicDigits(q.ayah.inSurah)}﴾", 22.sp, color = C.Green, modifier = Modifier.align(Alignment.CenterVertically))
         }
     }
     q.choices.chunked(2).forEach { row ->
@@ -353,8 +355,8 @@ private fun ArrangeView(q: Question.Arrange, arranged: List<Int>, solved: Boolea
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (arranged.isEmpty()) Text("اضغط الكلمات بالترتيب…", color = C.Muted, modifier = Modifier.padding(12.dp))
-            arranged.forEach { i -> Text(words[i], fontFamily = QuranFont, fontSize = 26.sp, lineHeight = 52.sp, color = C.Ink) }
-            if (solved) Text("﴿${arabicDigits(q.ayah.inSurah)}﴾", fontFamily = QuranFont, fontSize = 22.sp, color = C.Green, lineHeight = 52.sp)
+            arranged.forEach { i -> QuranWord(words[i], 26.sp, color = C.Ink) }
+            if (solved) QuranWord("﴿${arabicDigits(q.ayah.inSurah)}﴾", 22.sp, color = C.Green)
         }
     }
     val nextExpected = if (arranged.size < words.size) words[arranged.size] else null
@@ -392,13 +394,14 @@ private fun ChoiceButton(
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(2.dp, border),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = bg, contentColor = C.Ink),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         modifier = modifier,
     ) {
-        Text(
-            text, fontFamily = if (quran) QuranFont else null,
-            fontSize = if (small) 20.sp else 24.sp, lineHeight = if (small) 40.sp else 44.sp,
-            textAlign = TextAlign.Center,
-        )
+        // الكلمة في منتصف المربع تماماً
+        Box(contentAlignment = Alignment.Center) {
+            if (quran) QuranWord(text, if (small) 20.sp else 24.sp, color = C.Ink, lineMul = if (small) 1.9f else 1.6f)
+            else Text(text, fontSize = 18.sp, textAlign = TextAlign.Center)
+        }
     }
 }
 
