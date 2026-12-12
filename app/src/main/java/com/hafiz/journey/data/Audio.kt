@@ -5,10 +5,6 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import kotlin.coroutines.resume
@@ -66,94 +62,6 @@ class AyahPlayer {
 
     fun stop() {
         mp?.let { safeRelease(it) }
-    }
-}
-
-/** مشغّل السورة كاملة (للقرّاء مع ترديد الأطفال) مع إمكانية الإيقاف المؤقت والتقديم */
-class SurahPlayer {
-    private var mp: MediaPlayer? = null
-    private var loadedPath: String? = null
-
-    var playing by mutableStateOf(false)
-        private set
-    var position by mutableIntStateOf(0)
-        private set
-    var duration by mutableIntStateOf(0)
-        private set
-
-    fun isLoaded(path: String): Boolean = mp != null && loadedPath == path
-
-    suspend fun load(path: String): Boolean = suspendCancellableCoroutine { cont ->
-        release()
-        val p = MediaPlayer()
-        mp = p
-        p.setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-        )
-        p.setOnPreparedListener {
-            loadedPath = path
-            duration = it.duration.coerceAtLeast(0)
-            position = 0
-            if (cont.isActive) cont.resume(true)
-        }
-        p.setOnCompletionListener {
-            playing = false
-            position = duration
-        }
-        p.setOnErrorListener { _, _, _ ->
-            playing = false
-            release()
-            if (cont.isActive) cont.resume(false)
-            true
-        }
-        cont.invokeOnCancellation { if (loadedPath == null) release() }
-        try {
-            p.setDataSource(path)
-            p.prepareAsync()
-        } catch (e: Exception) {
-            release()
-            if (cont.isActive) cont.resume(false)
-        }
-    }
-
-    fun play(speed: Float) {
-        val p = mp ?: return
-        try {
-            if (position >= duration && duration > 0) p.seekTo(0)
-            if (speed != 1f) p.playbackParams = p.playbackParams.setSpeed(speed)
-            p.start()
-            playing = true
-        } catch (e: Exception) {
-            playing = false
-        }
-    }
-
-    fun pause() {
-        try { mp?.let { if (it.isPlaying) it.pause() } } catch (_: Exception) { }
-        playing = false
-    }
-
-    fun seekBy(ms: Int) {
-        val p = mp ?: return
-        val target = (p.currentPosition + ms).coerceIn(0, duration.coerceAtLeast(0))
-        p.seekTo(target)
-        position = target
-    }
-
-    fun tick() {
-        try { mp?.let { position = it.currentPosition } } catch (_: Exception) { }
-    }
-
-    fun release() {
-        try { mp?.release() } catch (_: Exception) { }
-        mp = null
-        loadedPath = null
-        playing = false
-        position = 0
-        duration = 0
     }
 }
 

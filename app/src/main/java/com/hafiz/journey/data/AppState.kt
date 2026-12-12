@@ -61,6 +61,12 @@ class AppState(context: Context) {
                 )
             }
         } catch (_: Exception) { }
+        // إن كان القارئ المختار قد حُذف من التطبيق نرجع إلى الحصري ونحذف صوته المحفوظ
+        if (RECITERS.none { it.id == reciter }) {
+            reciter = "ar.husary"
+            prefs.edit().putString("reciter2", reciter).apply()
+        }
+        File(context.filesDir, "audio").listFiles()?.filter { it.name.startsWith("kids.") }?.forEach { it.deleteRecursively() }
         // إن انقطعت الأيام المتتالية نعيد العدّاد
         if (lastActiveDay >= 0 && lastActiveDay < today() - 1) streak = 0
     }

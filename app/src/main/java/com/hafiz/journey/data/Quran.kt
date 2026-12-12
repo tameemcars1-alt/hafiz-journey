@@ -39,33 +39,17 @@ data class Ayah(val global: Int, val inSurah: Int, val text: String, val meaning
     }
 }
 
-/**
- * surahItem: للقرّاء مع ترديد الأطفال، التسجيل سورة كاملة (يقرأ الشيخ ويردد الأطفال خلفه)
- * محفوظ في أرشيف الإنترنت باسم هذا العنصر، والملف رقم السورة مثل 114.mp3
- */
-data class Reciter(val id: String, val name: String, val note: String, val surahItem: String? = null) {
-    val wholeSurah: Boolean get() = surahItem != null
-}
+data class Reciter(val id: String, val name: String, val note: String)
 
 val RECITERS = listOf(
     Reciter("ar.husary", "محمود خليل الحصري", "بطيء وواضح، الأنسب للحفظ"),
-    Reciter(
-        "kids.husary", "الحصري مع الأطفال", "المصحف المعلم: يقرأ الشيخ ويردد الأطفال خلفه · السورة كاملة",
-        surahItem = "Al-Husaree_Almoalim",
-    ),
     Reciter("ar.minshawi", "محمد صديق المنشاوي", "خاشع وواضح"),
-    Reciter(
-        "kids.minshawi", "المنشاوي مع الأطفال", "يقرأ الشيخ ويردد الأطفال خلفه · السورة كاملة",
-        surahItem = "quran-minshawi-child-repeat",
-    ),
     Reciter("ar.alafasy", "مشاري العفاسي", "صوت محبوب، أسرع قليلاً"),
     Reciter("ar.abdulbasitmurattal", "عبد الباسط عبد الصمد", "مرتّل"),
     Reciter("ar.mahermuaiqly", "ماهر المعيقلي", "إمام الحرم المكي"),
 )
 
 fun reciterName(id: String): String = RECITERS.firstOrNull { it.id == id }?.name ?: id
-
-fun reciterOf(id: String): Reciter = RECITERS.firstOrNull { it.id == id } ?: RECITERS.first()
 
 internal fun httpGet(url: String): ByteArray {
     val c = URL(url).openConnection() as HttpURLConnection
@@ -164,40 +148,6 @@ object AudioCache {
             }
         }
         throw last ?: IOException("audio not found")
-    }
-
-    /** تسجيل السورة كاملة للقرّاء مع ترديد الأطفال */
-    suspend fun surahFile(context: Context, reciter: Reciter, surah: Int): File = withContext(Dispatchers.IO) {
-        val item = reciter.surahItem ?: throw IOException("not a whole-surah reciter")
-        val name = String.format(java.util.Locale.US, "%03d", surah)
-        val f = File(dir(context), "${reciter.id}/s$name.mp3")
-        if (f.exists() && f.length() > 10_000) return@withContext f
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, "s$name.tmp")
-        var url = URL("https://archive.org/download/$item/$name.mp3")
-        var redirects = 0
-        while (true) {
-            val c = url.openConnection() as HttpURLConnection
-            c.connectTimeout = 15000
-            c.readTimeout = 30000
-            c.instanceFollowRedirects = false
-            c.setRequestProperty("User-Agent", "HafizJourney-Android")
-            try {
-                val code = c.responseCode
-                if (code in 300..399 && redirects < 6) {
-                    val loc = c.getHeaderField("Location") ?: throw IOException("redirect")
-                    url = URL(url, loc); redirects++; continue
-                }
-                if (code != 200) throw IOException("HTTP $code")
-                c.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it, 64 * 1024) } }
-            } finally {
-                c.disconnect()
-            }
-            break
-        }
-        if (tmp.length() < 10_000) { tmp.delete(); throw IOException("file too small") }
-        if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
-        f
     }
 
     fun sizeBytes(context: Context): Long =

@@ -27,9 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.PlayArrow
@@ -73,8 +71,6 @@ import com.hafiz.journey.data.AyahPlayer
 import com.hafiz.journey.data.Quran
 import com.hafiz.journey.data.Listener
 import com.hafiz.journey.data.Recite
-import com.hafiz.journey.data.SurahPlayer
-import com.hafiz.journey.data.reciterOf
 import com.hafiz.journey.data.ReciteResult
 import com.hafiz.journey.data.VoiceRecorder
 import com.hafiz.journey.data.arabicDigits
@@ -198,10 +194,6 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
 
     val scope = rememberCoroutineScope()
     val player = remember { AyahPlayer() }
-    val surahPlayer = remember { SurahPlayer() }
-    val reciterObj = reciterOf(state.reciter)
-    val kids = reciterObj.wholeSurah
-    var surahLoading by remember { mutableStateOf(false) }
     val recorder = remember { VoiceRecorder(context) }
     val view = LocalView.current
     DisposableEffect(Unit) {
@@ -209,7 +201,6 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
         onDispose {
             view.keepScreenOn = false
             player.stop()
-            surahPlayer.release()
             recorder.stop()
         }
     }
@@ -223,40 +214,7 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
     fun stopPlaying() {
         playJob?.cancel()
         player.stop()
-        surahPlayer.pause()
-        surahLoading = false
         playing = false
-    }
-
-    // تحديث شريط تقدّم السورة أثناء التشغيل
-    LaunchedEffect(surahPlayer.playing) {
-        while (surahPlayer.playing) { surahPlayer.tick(); delay(500) }
-    }
-    // عند تغيير القارئ نوقف أي تشغيل
-    LaunchedEffect(state.reciter) { playJob?.cancel(); player.stop(); surahPlayer.release(); playing = false }
-
-    fun toggleSurah() {
-        if (surahPlayer.playing) { surahPlayer.pause(); return }
-        message = null
-        playJob?.cancel(); player.stop(); playing = false
-        playJob = scope.launch {
-            try {
-                surahLoading = true
-                val f = AudioCache.surahFile(context, reciterObj, surah)
-                if (!surahPlayer.isLoaded(f.absolutePath)) {
-                    if (!surahPlayer.load(f.absolutePath)) {
-                        f.delete()
-                        message = "تعذّر تشغيل التسجيل، حاول مرة أخرى"
-                        return@launch
-                    }
-                }
-                surahPlayer.play(state.speed)
-            } catch (e: Exception) {
-                message = "تعذّر تحميل التسجيل. تأكد من الإنترنت ثم حاول مرة أخرى."
-            } finally {
-                surahLoading = false
-            }
-        }
     }
 
     fun startPlaying(start: Int) {
@@ -357,8 +315,7 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
     fun select(k: Int) {
         if (listener.listening) listener.stop()
         if (recording) toggleRecord()
-        if (!kids) stopPlaying()
-        repeatDone = 0; cur = k
+        stopPlaying(); repeatDone = 0; cur = k
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -382,7 +339,7 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
                         StageTabs(0, onListen = {}, onTest = { stopPlaying(); go(Screen.Quiz(surah, from, to, review = false)) })
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (!kids) Chip("التكرار ×${state.repeatCount}") {
+                        Chip("التكرار ×${state.repeatCount}") {
                             val opts = listOf(1, 3, 5, 7, 10)
                             state.repeatCount = opts[(opts.indexOf(state.repeatCount) + 1).mod(opts.size)]
                             state.save()
@@ -392,19 +349,9 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
                         }
                         Chip("إخفاء الآيات", hideText) { hideText = !hideText; peeked.clear() }
                         Chip("المعنى", showMeaning) { showMeaning = !showMeaning }
-                        if (!kids) Chip("تشغيل متتابع", state.autoContinue) { state.autoContinue = !state.autoContinue; state.save() }
+                        Chip("تشغيل متتابع", state.autoContinue) { state.autoContinue = !state.autoContinue; state.save() }
                     }
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("ar.husary", "kids.husary", "ar.minshawi", "kids.minshawi").forEach { id ->
-                            Chip(reciterName(id), state.reciter == id) {
-                                if (state.reciter != id) { state.reciter = id; state.save() }
-                            }
-                        }
-                    }
-                    if (kids) Text(
-                        "يقرأ الشيخ ويردد الأطفال خلفه، وتُشغَّل السورة كاملة. اقرأ مع الأطفال وأنت تتابع الآيات.",
-                        fontSize = 13.sp, color = C.Muted,
-                    ) else Text("القارئ: ${reciterName(state.reciter)}", fontSize = 13.sp, color = C.Muted)
+                    Text("القارئ: ${reciterName(state.reciter)}", fontSize = 13.sp, color = C.Muted)
                 }
             }
             items(range, key = { it.inSurah }) { ayah ->
@@ -431,21 +378,7 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             message?.let { Text(it, color = C.Red, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
-            if (kids) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${reciterObj.name} · السورة كاملة", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            if (surahLoading) "جارٍ التحميل…" else "${timeLabel(surahPlayer.position)} / ${timeLabel(surahPlayer.duration)}",
-                            fontSize = 13.sp, color = C.Muted,
-                        )
-                    }
-                    ProgressBar(
-                        if (surahPlayer.duration > 0) surahPlayer.position.toFloat() / surahPlayer.duration else 0f,
-                        height = 8,
-                    )
-                }
-            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("الآية ${arabicDigits(cur)} · التكرار $repeatDone من ${state.repeatCount}", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Dots(repeatDone, state.repeatCount)
             }
@@ -454,32 +387,17 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
                 horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (kids) {
-                    RoundIcon(Icons.Filled.Forward10, "تقديم 10 ثوانٍ", enabled = surahPlayer.duration > 0) { surahPlayer.seekBy(10_000) }
-                    IconButton(
-                        onClick = { toggleSurah() },
-                        modifier = Modifier.size(76.dp).clip(CircleShape).background(C.Green),
-                    ) {
-                        if (surahLoading) CircularProgressIndicator(Modifier.size(32.dp), color = C.White, strokeWidth = 3.dp)
-                        else Icon(
-                            if (surahPlayer.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            if (surahPlayer.playing) "إيقاف" else "تشغيل", tint = C.White, modifier = Modifier.size(40.dp),
-                        )
-                    }
-                    RoundIcon(Icons.Filled.Replay10, "رجوع 10 ثوانٍ", enabled = surahPlayer.duration > 0) { surahPlayer.seekBy(-10_000) }
-                } else {
-                    RoundIcon(Icons.Filled.SkipPrevious, "الآية السابقة", enabled = cur > from) { select(cur - 1) }
-                    IconButton(
-                        onClick = { if (playing) stopPlaying() else startPlaying(cur) },
-                        modifier = Modifier.size(76.dp).clip(CircleShape).background(C.Green),
-                    ) {
-                        Icon(
-                            if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            if (playing) "إيقاف" else "تشغيل", tint = C.White, modifier = Modifier.size(40.dp),
-                        )
-                    }
-                    RoundIcon(Icons.Filled.SkipNext, "الآية التالية", enabled = cur < to) { select(cur + 1) }
+                RoundIcon(Icons.Filled.SkipPrevious, "الآية السابقة", enabled = cur > from) { select(cur - 1) }
+                IconButton(
+                    onClick = { if (playing) stopPlaying() else startPlaying(cur) },
+                    modifier = Modifier.size(76.dp).clip(CircleShape).background(C.Green),
+                ) {
+                    Icon(
+                        if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        if (playing) "إيقاف" else "تشغيل", tint = C.White, modifier = Modifier.size(40.dp),
+                    )
                 }
+                RoundIcon(Icons.Filled.SkipNext, "الآية التالية", enabled = cur < to) { select(cur + 1) }
                 IconButton(
                     onClick = {
                         val ok = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -692,9 +610,4 @@ private fun ListeningPanel(
             ) { Text("إلغاء") }
         }
     }
-}
-
-private fun timeLabel(ms: Int): String {
-    val t = (ms / 1000).coerceAtLeast(0)
-    return String.format(java.util.Locale.US, "%d:%02d", t / 60, t % 60)
 }

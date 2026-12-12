@@ -62,7 +62,6 @@ import com.hafiz.journey.data.AyahPlayer
 import com.hafiz.journey.data.RECITERS
 import com.hafiz.journey.data.Reminder
 import com.hafiz.journey.data.formatSize
-import com.hafiz.journey.data.reciterOf
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -96,9 +95,8 @@ fun SettingsScreen(state: AppState) {
         sampleJob = scope.launch {
             try {
                 loadingSample = true
-                // الآية الأولى من سورة الفاتحة كعيّنة لصوت القارئ، أو سورة الفاتحة كاملة للقرّاء مع الأطفال
-                val r = reciterOf(id)
-                val f = if (r.wholeSurah) AudioCache.surahFile(context, r, 1) else AudioCache.file(context, id, 1)
+                // الآية الأولى من سورة الفاتحة كعيّنة لصوت القارئ
+                val f = AudioCache.file(context, id, 1)
                 loadingSample = false
                 player.playOnce(listOf(f.absolutePath))
             } catch (e: Exception) {
