@@ -60,7 +60,8 @@ object Recite {
         if (a.length > 2 && (a.drop(1) == b || b.drop(1) == a)) return true
         val d = distance(a, b)
         val m = maxOf(a.length, b.length)
-        return if (m <= 3) d <= 1 && a.first() == b.first() else 1f - d.toFloat() / m >= 0.7f
+        // الكلمات القصيرة (٣ أحرف فأقل) تتطلب تطابقاً تاماً، وإلا قُبلت "مع" بدل "من"
+        return if (m <= 3) false else 1f - d.toFloat() / m >= 0.7f
     }
 
     /** محاذاة كلمات الآية مع ما سُمع (أطول تسلسل مشترك مع التسامح) */
