@@ -69,7 +69,6 @@ import com.hafiz.journey.data.AudioCache
 import com.hafiz.journey.data.Ayah
 import com.hafiz.journey.data.AyahPlayer
 import com.hafiz.journey.data.Quran
-import com.hafiz.journey.data.Listener
 import com.hafiz.journey.data.Recite
 import com.hafiz.journey.data.ReciteResult
 import com.hafiz.journey.data.VoiceRecorder
@@ -281,39 +280,13 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
         if (granted) toggleRecord() else message = "يحتاج التسجيل إلى إذن الميكروفون"
     }
 
-    val listener = remember { Listener(context) }
-    DisposableEffect(Unit) { onDispose { listener.stop() } }
-
-    fun startRecite() {
+    fun recite() {
         stopPlaying()
         if (recording) toggleRecord()
-        message = null
-        val ayah = ayahs[cur - 1]
-        listener.start(
-            onResult = { heard ->
-                val res = Recite.best(ayah.words, heard)
-                if (res != null) {
-                    reciteResults[ayah.inSurah] = res
-                    if (res.stars > 0 && !rewarded.contains(ayah.inSurah)) {
-                        rewarded.add(ayah.inSurah); state.addStars(res.stars)
-                    }
-                }
-            },
-            onError = { message = it },
-        )
-    }
-
-    val recitePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startRecite() else message = "يحتاج التسميع إلى إذن الميكروفون"
-    }
-
-    fun recite() {
-        val ok = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (ok) startRecite() else recitePermission.launch(Manifest.permission.RECORD_AUDIO)
+        go(Screen.Recite(surah, from, to, cur))
     }
 
     fun select(k: Int) {
-        if (listener.listening) listener.stop()
         if (recording) toggleRecord()
         stopPlaying(); repeatDone = 0; cur = k
     }
@@ -411,16 +384,7 @@ private fun LearnContent(state: AppState, s: Screen.Learn, ayahs: List<Ayah>, go
                     )
                 }
             }
-            if (listener.listening) {
-                ListeningPanel(
-                    ayahNumber = cur,
-                    level = listener.level,
-                    live = listener.partial,
-                    ayah = ayahs[cur - 1],
-                    onDone = { listener.finish() },
-                    onCancel = { listener.stop() },
-                )
-            } else {
+            run {
                 Button(
                     onClick = { recite() },
                     colors = ButtonDefaults.buttonColors(containerColor = C.BlueSoft, contentColor = C.Ink),
@@ -557,57 +521,3 @@ private fun ReciteView(r: ReciteResult, scale: Float) {
     }
 }
 
-/** لوحة الاستماع داخل التطبيق أثناء تسميع الطفل */
-@Composable
-private fun ListeningPanel(
-    ayahNumber: Int,
-    level: Float,
-    live: String,
-    ayah: Ayah,
-    onDone: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    val pulse = androidx.compose.animation.core.animateFloatAsState(
-        targetValue = 1f + level * 0.35f, label = "pulse",
-    ).value
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(C.BlueSoft).padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                Modifier.size(52.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }
-                    .clip(CircleShape).background(C.Blue),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.Mic, null, tint = C.White) }
-            Column(Modifier.weight(1f)) {
-                Text("أستمع إليك… اقرأ الآية ${arabicDigits(ayahNumber)} من حفظك", fontWeight = FontWeight.ExtraBold)
-                Text("اضغط «انتهيت» عندما تكمل القراءة", fontSize = 13.sp, color = C.Muted)
-            }
-        }
-        if (live.isNotBlank()) {
-            val r = Recite.compare(ayah.words, live)
-            Text(
-                "${r.percent}%",
-                fontWeight = FontWeight.ExtraBold,
-                color = if (r.score >= 0.9f) C.Green else C.Blue,
-            )
-            Text(live, fontSize = 14.sp, color = C.Ink, textAlign = TextAlign.Center)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onDone,
-                colors = ButtonDefaults.buttonColors(containerColor = C.Green),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f).height(46.dp),
-            ) { Text("انتهيت", fontWeight = FontWeight.ExtraBold) }
-            Button(
-                onClick = onCancel,
-                colors = ButtonDefaults.buttonColors(containerColor = C.White, contentColor = C.Ink),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(0.6f).height(46.dp),
-            ) { Text("إلغاء") }
-        }
-    }
-}
