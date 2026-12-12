@@ -98,7 +98,7 @@ fun ReviewScreen(state: AppState, go: (Screen) -> Unit) {
                         Text("موعدها اليوم", fontSize = 14.sp, color = C.GoldInk, fontWeight = FontWeight.Bold)
                     }
                     Button(
-                        onClick = { go(Screen.Quiz(s.number, 1, -1, review = true)) },
+                        onClick = { go(Screen.ReviewModes(s.number)) },
                         colors = ButtonDefaults.buttonColors(containerColor = C.Gold, contentColor = C.Ink),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.height(48.dp),
@@ -124,7 +124,7 @@ fun ReviewScreen(state: AppState, go: (Screen) -> Unit) {
                             modifier = Modifier.clip(CircleShape).background(C.Mint).padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                         Spacer(Modifier.width(8.dp))
-                        Chip("راجع الآن") { go(Screen.Quiz(s.number, 1, -1, review = true)) }
+                        Chip("راجع الآن") { go(Screen.ReviewModes(s.number)) }
                     }
                     Strength(p.strength, C.Green)
                 }

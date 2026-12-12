@@ -96,7 +96,7 @@ private val RingTrack = Color(0xFF2B5A4E)
 
 @Composable
 fun ReciteScreen(state: AppState, s: Screen.Recite, go: (Screen) -> Unit) {
-    val back: () -> Unit = { go(Screen.Learn(s.surah)) }
+    val back: () -> Unit = { if (s.review) go(Screen.ReviewModes(s.surah)) else go(Screen.Learn(s.surah)) }
     SurahLoader(s.surah, onBack = back) { ayahs -> ReciteContent(state, s, ayahs, go, back) }
 }
 
@@ -117,6 +117,8 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
     val rewarded = remember { mutableStateListOf<Int>() }
     var audioLoading by remember { mutableStateOf(false) }
     var audioJob by remember { mutableStateOf<Job?>(null) }
+    // عدد المحاولات غير الكاملة في هذه الجلسة، يُحسب منها تقدير المراجعة
+    var failedAttempts by remember { mutableIntStateOf(0) }
 
     val listener = remember { Listener(context) }
     val player = remember { AyahPlayer() }
@@ -124,6 +126,7 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
 
     fun finishWith(res: ReciteResult) {
         result = res
+        if (res.score < 0.999f) failedAttempts++
         stage = Stage.Result
         if (res.stars > 0 && !rewarded.contains(ayah.global)) {
             rewarded.add(ayah.global)
@@ -342,6 +345,14 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().height(54.dp),
                     ) { Text("أعد التسميع", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold) }
+                    // لا ينتقل الطفل إلى الآية التالية قبل أن تُقرأ هذه الآية كاملة صحيحة
+                    val perfect = r.matched.all { it }
+                    if (!perfect) Text(
+                        "لن تنتقل للآية التالية قبل أن تتقن هذه الآية",
+                        fontSize = 14.sp, color = Color(0xFF6E4700), fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.GoldSoft).padding(10.dp),
+                        textAlign = TextAlign.Center,
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(
                             onClick = { playAyah() },
@@ -352,11 +363,28 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
                             else Text("اسمع الآية", color = C.Ink, fontWeight = FontWeight.Bold)
                         }
                         Button(
-                            onClick = { if (current < last) goToAyah(current + 1) else back() },
+                            onClick = {
+                                if (current < last) goToAyah(current + 1)
+                                else if (s.review) {
+                                    state.completeReview(s.surah, failedAttempts)
+                                    go(Screen.Review)
+                                } else back()
+                            },
+                            enabled = perfect,
                             colors = ButtonDefaults.buttonColors(containerColor = C.Green),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f).height(50.dp),
-                        ) { Text(if (current < last) "الآية التالية" else "رجوع للحفظ", fontWeight = FontWeight.ExtraBold) }
+                        ) {
+                            Text(
+                                when {
+                                    !perfect -> "أتقن الآية أولاً"
+                                    current < last -> "الآية التالية"
+                                    s.review -> "أنهِ المراجعة"
+                                    else -> "رجوع للحفظ"
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                            )
+                        }
                     }
                 }
             }

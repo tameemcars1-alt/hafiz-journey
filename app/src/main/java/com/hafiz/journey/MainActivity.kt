@@ -41,6 +41,8 @@ import com.hafiz.journey.ui.LearnScreen
 import com.hafiz.journey.ui.MapScreen
 import com.hafiz.journey.ui.QuizScreen
 import com.hafiz.journey.ui.ReciteScreen
+import com.hafiz.journey.ui.ReviewModesScreen
+import com.hafiz.journey.ui.ReviewOrderScreen
 import com.hafiz.journey.ui.ReviewScreen
 import com.hafiz.journey.ui.SettingsScreen
 import com.hafiz.journey.ui.TreasureScreen
@@ -52,8 +54,12 @@ sealed interface Screen {
     data object Settings : Screen
     /** full = الاستماع للسورة كاملة بدل ورد اليوم */
     data class Learn(val surah: Int, val full: Boolean = false) : Screen
-    /** التسميع الذكي لآيات الورد من from إلى to بدءاً من ayah */
-    data class Recite(val surah: Int, val from: Int, val to: Int, val ayah: Int) : Screen
+    /** التسميع الذكي لآيات الورد من from إلى to بدءاً من ayah؛ review = من شاشة المراجعة */
+    data class Recite(val surah: Int, val from: Int, val to: Int, val ayah: Int, val review: Boolean = false) : Screen
+    /** اختيار طريقة المراجعة لسورة: تسميع ذكي أو ترتيب الكلمات */
+    data class ReviewModes(val surah: Int) : Screen
+    /** ترتيب كلمات الآية في المراجعة */
+    data class ReviewOrder(val surah: Int, val ayah: Int) : Screen
     /** to = -1 تعني السورة كاملة */
     data class Quiz(val surah: Int, val from: Int, val to: Int, val review: Boolean) : Screen
 }
@@ -66,7 +72,9 @@ private fun Screen.encode(): String = when (this) {
     Screen.Settings -> "settings"
     is Screen.Learn -> "learn:$surah:$full"
     is Screen.Quiz -> "quiz:$surah:$from:$to:$review"
-    is Screen.Recite -> "recite:$surah:$from:$to:$ayah"
+    is Screen.Recite -> "recite:$surah:$from:$to:$ayah:$review"
+    is Screen.ReviewModes -> "rmodes:$surah"
+    is Screen.ReviewOrder -> "rorder:$surah:$ayah"
 }
 
 private fun decode(s: String): Screen {
@@ -77,7 +85,9 @@ private fun decode(s: String): Screen {
             "treasure" -> Screen.Treasure
             "settings" -> Screen.Settings
             "learn" -> Screen.Learn(p[1].toInt(), p[2].toBoolean())
-            "recite" -> Screen.Recite(p[1].toInt(), p[2].toInt(), p[3].toInt(), p[4].toInt())
+            "recite" -> Screen.Recite(p[1].toInt(), p[2].toInt(), p[3].toInt(), p[4].toInt(), p.getOrNull(5)?.toBoolean() ?: false)
+            "rmodes" -> Screen.ReviewModes(p[1].toInt())
+            "rorder" -> Screen.ReviewOrder(p[1].toInt(), p[2].toInt())
             "quiz" -> Screen.Quiz(p[1].toInt(), p[2].toInt(), p[3].toInt(), p[4].toBoolean())
             else -> Screen.Map
         }
@@ -115,7 +125,9 @@ fun App(state: AppState) {
         go(
             when (screen) {
                 is Screen.Quiz -> if (screen.review) Screen.Review else Screen.Learn(screen.surah)
-                is Screen.Recite -> Screen.Learn(screen.surah)
+                is Screen.Recite -> if (screen.review) Screen.ReviewModes(screen.surah) else Screen.Learn(screen.surah)
+                is Screen.ReviewModes -> Screen.Review
+                is Screen.ReviewOrder -> Screen.ReviewModes(screen.surah)
                 else -> Screen.Map
             }
         )
@@ -135,6 +147,8 @@ fun App(state: AppState) {
                 is Screen.Learn -> LearnScreen(state, screen, go)
                 is Screen.Quiz -> QuizScreen(state, screen, go)
                 is Screen.Recite -> ReciteScreen(state, screen, go)
+                is Screen.ReviewModes -> ReviewModesScreen(screen, go)
+                is Screen.ReviewOrder -> ReviewOrderScreen(state, screen, go)
             }
         }
     }

@@ -29,6 +29,7 @@ class AppState(context: Context) {
 
     // الطفل والإنجاز
     var childName by mutableStateOf(prefs.getString("childName", "") ?: "")
+    var parentPhone by mutableStateOf(prefs.getString("parentPhone", "") ?: "")
     var askedName by mutableStateOf(prefs.getBoolean("askedName", false))
     var stars by mutableIntStateOf(prefs.getInt("stars", 0))
     var streak by mutableIntStateOf(prefs.getInt("streak", 0))
@@ -81,6 +82,7 @@ class AppState(context: Context) {
         }
         prefs.edit()
             .putString("childName", childName)
+            .putString("parentPhone", parentPhone)
             .putBoolean("askedName", askedName)
             .putInt("stars", stars)
             .putInt("streak", streak)

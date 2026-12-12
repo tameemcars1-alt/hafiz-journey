@@ -24,7 +24,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -123,6 +129,39 @@ fun SettingsScreen(state: AppState) {
                 label = { Text("اسم الطفل") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        val waCtx = LocalContext.current
+        Section("تقرير الوالد على واتساب")
+        Card {
+            OutlinedTextField(
+                value = state.parentPhone,
+                onValueChange = { state.parentPhone = it.filter { c -> c.isDigit() || c == '+' }.take(20); state.save() },
+                label = { Text("رقم واتساب الوالد (مع رمز الدولة)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    val digits = state.parentPhone.filter { it.isDigit() }
+                    val who = state.childName.ifBlank { "الطفل" }
+                    val msg = "السلام عليكم، تقرير اليوم لـ$who في رحلة الحافظ:\n" +
+                        "• الآيات المحفوظة: ${state.memorizedAyahs()}\n" +
+                        "• النجوم: ${state.stars}\n" +
+                        "• سلسلة الأيام: ${state.streak} يوم"
+                    waCtx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits?text=${Uri.encode(msg)}")))
+                },
+                enabled = state.parentPhone.count { it.isDigit() } >= 8,
+                colors = ButtonDefaults.buttonColors(containerColor = C.Green),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+            ) { Text("أرسل تقرير اليوم لوالدي", fontWeight = FontWeight.ExtraBold) }
+            Text(
+                "يفتح واتساب برسالة جاهزة، وتضغط أنت زر الإرسال.",
+                fontSize = 12.sp, color = C.Muted,
             )
         }
 
