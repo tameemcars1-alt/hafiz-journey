@@ -314,7 +314,7 @@ private fun MissingWordView(q: Question.MissingWord, solved: Boolean, hint: Bool
                 ChoiceButton(
                     text = c, quran = true,
                     good = solved && isAnswer, bad = isWrong,
-                    modifier = Modifier.weight(1f).height(64.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 72.dp),
                 ) { onPick(c) }
             }
             if (row.size == 1) Box(Modifier.weight(1f))
@@ -394,7 +394,7 @@ private fun ChoiceButton(
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(2.dp, border),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = bg, contentColor = C.Ink),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
         modifier = modifier,
     ) {
         // الكلمة في منتصف المربع تماماً

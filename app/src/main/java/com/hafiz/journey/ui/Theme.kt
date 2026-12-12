@@ -36,6 +36,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -147,6 +148,8 @@ fun QuranWord(
         modifier = modifier.offset(y = -shift),
         color = color,
         textAlign = textAlign,
+        // لا نقص أطراف الحروف النازلة تحت السطر (ر، ى، س، ن…) إذا كان المربع أقصر من ارتفاع الخط
+        overflow = TextOverflow.Visible,
         style = TextStyle(
             fontFamily = QuranFont,
             fontSize = size,
