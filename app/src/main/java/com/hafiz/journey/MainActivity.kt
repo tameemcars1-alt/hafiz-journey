@@ -38,9 +38,13 @@ import com.hafiz.journey.data.Updater
 import com.hafiz.journey.ui.C
 import com.hafiz.journey.ui.HafizTheme
 import com.hafiz.journey.ui.LearnScreen
+import com.hafiz.journey.ui.LettersScreen
+import com.hafiz.journey.ui.LocalSwitchProfile
 import com.hafiz.journey.ui.MapScreen
+import com.hafiz.journey.ui.ProfilesScreen
 import com.hafiz.journey.ui.QuizScreen
 import com.hafiz.journey.ui.ReciteScreen
+import com.hafiz.journey.ui.WordsScreen
 import com.hafiz.journey.ui.ReviewModesScreen
 import com.hafiz.journey.ui.ReviewOrderScreen
 import com.hafiz.journey.ui.ReviewScreen
@@ -60,6 +64,12 @@ sealed interface Screen {
     data class ReviewModes(val surah: Int) : Screen
     /** ترتيب كلمات الآية في المراجعة */
     data class ReviewOrder(val surah: Int, val ayah: Int) : Screen
+    /** اختيار الطفل الذي يحفظ اليوم */
+    data object Profiles : Screen
+    /** القاعدة النورانية: الحرف رقم index من 0 */
+    data class Letters(val index: Int) : Screen
+    /** الحفظ كلمة بكلمة لآية في سورة */
+    data class Words(val surah: Int, val ayah: Int) : Screen
     /** to = -1 تعني السورة كاملة */
     data class Quiz(val surah: Int, val from: Int, val to: Int, val review: Boolean) : Screen
 }
@@ -75,6 +85,9 @@ private fun Screen.encode(): String = when (this) {
     is Screen.Recite -> "recite:$surah:$from:$to:$ayah:$review"
     is Screen.ReviewModes -> "rmodes:$surah"
     is Screen.ReviewOrder -> "rorder:$surah:$ayah"
+    Screen.Profiles -> "profiles"
+    is Screen.Letters -> "letters:$index"
+    is Screen.Words -> "words:$surah:$ayah"
 }
 
 private fun decode(s: String): Screen {
@@ -88,6 +101,9 @@ private fun decode(s: String): Screen {
             "recite" -> Screen.Recite(p[1].toInt(), p[2].toInt(), p[3].toInt(), p[4].toInt(), p.getOrNull(5)?.toBoolean() ?: false)
             "rmodes" -> Screen.ReviewModes(p[1].toInt())
             "rorder" -> Screen.ReviewOrder(p[1].toInt(), p[2].toInt())
+            "profiles" -> Screen.Profiles
+            "letters" -> Screen.Letters(p[1].toInt())
+            "words" -> Screen.Words(p[1].toInt(), p[2].toInt())
             "quiz" -> Screen.Quiz(p[1].toInt(), p[2].toInt(), p[3].toInt(), p[4].toBoolean())
             else -> Screen.Map
         }
@@ -97,19 +113,28 @@ private fun decode(s: String): Screen {
 }
 
 class MainActivity : ComponentActivity() {
-    private lateinit var state: AppState
+    private var active by mutableStateOf<AppState?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        state = AppState(applicationContext)
+        active = AppState(applicationContext, AppState.activeId(applicationContext))
         Reminder.restore(applicationContext)
         setContent {
             HafizTheme {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    App(state)
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides LayoutDirection.Rtl,
+                    LocalSwitchProfile provides ::switchProfile,
+                ) {
+                    active?.let { App(it) }
                 }
             }
         }
+    }
+
+    /** تبديل الطفل: كل طفل له تقدّم وإعدادات منفصلة */
+    private fun switchProfile(id: String) {
+        AppState.setActive(applicationContext, id)
+        active = AppState(applicationContext, id)
     }
 }
 
@@ -128,6 +153,7 @@ fun App(state: AppState) {
                 is Screen.Recite -> if (screen.review) Screen.ReviewModes(screen.surah) else Screen.Learn(screen.surah)
                 is Screen.ReviewModes -> Screen.Review
                 is Screen.ReviewOrder -> Screen.ReviewModes(screen.surah)
+                is Screen.Words -> Screen.Learn(screen.surah)
                 else -> Screen.Map
             }
         )
@@ -149,6 +175,9 @@ fun App(state: AppState) {
                 is Screen.Recite -> ReciteScreen(state, screen, go)
                 is Screen.ReviewModes -> ReviewModesScreen(screen, go)
                 is Screen.ReviewOrder -> ReviewOrderScreen(state, screen, go)
+                Screen.Profiles -> ProfilesScreen(state, go)
+                is Screen.Letters -> LettersScreen(state, screen, go)
+                is Screen.Words -> WordsScreen(state, screen, go)
             }
         }
     }

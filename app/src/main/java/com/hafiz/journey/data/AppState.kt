@@ -23,9 +23,46 @@ data class SurahProgress(
 
 data class Badge(val title: String, val earned: Boolean)
 
-class AppState(context: Context) {
-    private val prefs = context.getSharedPreferences("hafiz", Context.MODE_PRIVATE)
-    val recDir = File(context.filesDir, "rec")
+class AppState(context: Context, profileId: String = "") {
+    // كل طفل له ملف إعدادات وتقدّم منفصل؛ الملف الأول يبقى باسم "hafiz" كما كان
+    private val prefs = context.getSharedPreferences(
+        if (profileId.isEmpty()) "hafiz" else "hafiz_$profileId", Context.MODE_PRIVATE,
+    )
+    val recDir = File(context.filesDir, if (profileId.isEmpty()) "rec" else "rec_$profileId")
+
+    /** عدد الحروف التي تعلّمها الطفل من القاعدة النورانية */
+    var lettersDone by mutableIntStateOf(prefs.getInt("lettersDone", 0))
+
+    companion object {
+        private const val REGISTRY_PREFS = "hafiz"
+
+        /** قائمة الأطفال: المعرّف والاسم؛ المعرّف الفارغ هو الملف الأول */
+        fun profiles(context: Context): List<Pair<String, String>> {
+            val raw = context.getSharedPreferences(REGISTRY_PREFS, Context.MODE_PRIVATE).getString("profiles", null)
+                ?: return listOf("" to "")
+            val arr = org.json.JSONArray(raw)
+            return (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                o.getString("id") to o.getString("name")
+            }
+        }
+
+        fun addProfile(context: Context, name: String): String {
+            val id = System.currentTimeMillis().toString(36)
+            val list = profiles(context) + (id to name.trim().take(20))
+            val arr = org.json.JSONArray()
+            list.forEach { (pid, pname) -> arr.put(JSONObject().put("id", pid).put("name", pname)) }
+            context.getSharedPreferences(REGISTRY_PREFS, Context.MODE_PRIVATE).edit().putString("profiles", arr.toString()).apply()
+            return id
+        }
+
+        fun activeId(context: Context): String =
+            context.getSharedPreferences(REGISTRY_PREFS, Context.MODE_PRIVATE).getString("active", "") ?: ""
+
+        fun setActive(context: Context, id: String) {
+            context.getSharedPreferences(REGISTRY_PREFS, Context.MODE_PRIVATE).edit().putString("active", id).apply()
+        }
+    }
 
     // الطفل والإنجاز
     var childName by mutableStateOf(prefs.getString("childName", "") ?: "")
@@ -83,6 +120,7 @@ class AppState(context: Context) {
         prefs.edit()
             .putString("childName", childName)
             .putString("parentPhone", parentPhone)
+            .putInt("lettersDone", lettersDone)
             .putBoolean("askedName", askedName)
             .putInt("stars", stars)
             .putInt("streak", streak)

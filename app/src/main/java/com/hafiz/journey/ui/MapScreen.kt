@@ -222,6 +222,10 @@ private fun Header(state: AppState, currentSurah: Int?, go: (Screen) -> Unit) {
             }
             Text("${state.masteredCount()} من ${JOURNEY.size} سورة", fontSize = 14.sp, color = C.Muted)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Chip("تعلّم الحروف") { go(Screen.Letters(state.lettersDone.coerceAtMost(27))) }
+            Chip("الأطفال") { go(Screen.Profiles) }
+        }
     }
 }
 

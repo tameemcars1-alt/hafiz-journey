@@ -119,6 +119,11 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
     var audioJob by remember { mutableStateOf<Job?>(null) }
     // عدد المحاولات غير الكاملة في هذه الجلسة، يُحسب منها تقدير المراجعة
     var failedAttempts by remember { mutableIntStateOf(0) }
+    // الإخفاء التدريجي: المستوى ١ يخفي ربع الكلمات، والمستوى ٤ يخفيها كلها
+    var hideLevel by remember { mutableIntStateOf(1) }
+    var reachedLevel by remember { mutableIntStateOf(1) }
+    fun isHidden(i: Int) = (i % 4) < hideLevel
+    val preShown = List(words.size) { i -> !isHidden(i) }
 
     val listener = remember { Listener(context) }
     val player = remember { AyahPlayer() }
@@ -181,6 +186,7 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
     fun goToAyah(k: Int) {
         listener.stop(); audioJob?.cancel(); player.stop()
         message = null
+        hideLevel = 1; reachedLevel = 1
         current = k
     }
 
@@ -223,11 +229,20 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
                         words = words, ayahNo = current,
                         revealed = List(words.size) { showAll }, ghost = showAll,
                         next = -1, hint = -1, highlightBorder = false,
+                        preShown = preShown,
                     ) {
                         Text(
                             "${arabicDigits(words.size)} كلمات · كل كلمة صحيحة تظهر مكانها باللون الأخضر",
                             fontSize = 14.sp, color = C.Muted, textAlign = TextAlign.Center,
                         )
+                    }
+                    // مستوى الإخفاء: لا يُفتح المستوى التالي إلا بعد إتقان الحالي
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        (1..4).forEach { l ->
+                            Chip("المستوى ${arabicDigits(l)}", selected = l == hideLevel) {
+                                if (l <= reachedLevel) hideLevel = l
+                            }
+                        }
                     }
                     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -247,6 +262,11 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
                         else Icon(Icons.Filled.PlayArrow, null, tint = C.Green)
                         Text("  اسمع الآية من القارئ أولاً", color = C.Ink, fontWeight = FontWeight.Bold)
                     }
+                    OutlinedButton(
+                        onClick = { go(Screen.Words(s.surah, current)) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) { Text("كلمة بكلمة", color = C.Ink, fontWeight = FontWeight.Bold) }
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.White)
                             .border(1.dp, C.Line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp)
@@ -267,6 +287,7 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
                         ghost = showAll,
                         matched = matched,
                         next = nextIndex, hint = hintIndex, highlightBorder = true,
+                        preShown = preShown,
                     ) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -363,8 +384,13 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
                             else Text("اسمع الآية", color = C.Ink, fontWeight = FontWeight.Bold)
                         }
                         Button(
-                            onClick = {
-                                if (current < last) goToAyah(current + 1)
+                                onClick = {
+                                if (hideLevel < 4) {
+                                    hideLevel++
+                                    reachedLevel = maxOf(reachedLevel, hideLevel)
+                                    result = null
+                                    stage = Stage.Start
+                                } else if (current < last) goToAyah(current + 1)
                                 else if (s.review) {
                                     state.completeReview(s.surah, failedAttempts)
                                     go(Screen.Review)
@@ -378,6 +404,7 @@ private fun ReciteContent(state: AppState, s: Screen.Recite, ayahs: List<Ayah>, 
                             Text(
                                 when {
                                     !perfect -> "أتقن الآية أولاً"
+                                    hideLevel < 4 -> "المستوى التالي"
                                     current < last -> "الآية التالية"
                                     s.review -> "أنهِ المراجعة"
                                     else -> "رجوع للحفظ"
@@ -407,6 +434,7 @@ private fun WordsCard(
     highlightBorder: Boolean,
     matched: List<Boolean>? = null,
     resultMode: Boolean = false,
+    preShown: List<Boolean>? = null,
     footer: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(26.dp)
@@ -429,6 +457,8 @@ private fun WordsCard(
                     resultMode -> WordChip(w, if (ok) C.Mint else C.RedSoft, if (ok) C.Green else DeepRed, border = if (ok) null else C.Red,
                         modifier = Modifier.align(Alignment.CenterVertically))
                     ok -> WordChip(w, C.Mint, C.Green, modifier = Modifier.align(Alignment.CenterVertically))
+                    // كلمات الإخفاء التدريجي المعروضة من البداية
+                    preShown?.getOrNull(i) == true && !ghost -> WordChip(w, C.Ground, C.Muted, modifier = Modifier.align(Alignment.CenterVertically))
                     i == hint && !ghost -> HintSlot(Quran.plain(w).take(1), w, modifier = Modifier.align(Alignment.CenterVertically))
                     revealed.getOrNull(i) == true && ghost -> WordChip(w, Color.Transparent, C.Muted, modifier = Modifier.align(Alignment.CenterVertically))
                     else -> HiddenSlot(w, active = i == next, modifier = Modifier.align(Alignment.CenterVertically))
